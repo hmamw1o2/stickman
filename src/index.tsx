@@ -1,5 +1,5 @@
 
-import React from "react";
+import React, { useMemo } from "react";
 import {
   AbsoluteFill,
   Composition,
@@ -8,24 +8,24 @@ import {
   useVideoConfig
 } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
+import { useThree } from "@react-three/fiber";
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { Character } from "./Character";
 import { FPS, scenes } from "./story";
 
-const Bone = ({ length }: { length: number }) => (
-  <mesh position={[0, -length / 2, 0]}>
-    <cylinderGeometry args={[0.08, 0.08, length, 16]} />
-    <meshStandardMaterial color="#222" />
-  </mesh>
-);
+// Soft studio reflections for the glossy surfaces
+const Reflections = () => {
+  const gl = useThree((state) => state.gl);
+  const texture = useMemo(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const result = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    return result;
+  }, [gl]);
 
-const Limb = ({
-  y, x = 0, z = 0, length
-}: {
-  y: number; x?: number; z?: number; length: number
-}) => (
-  <group position={[0, y, 0]} rotation={[x, 0, z]}>
-    <Bone length={length} />
-  </group>
-);
+  return <primitive attach="environment" object={texture} />;
+};
 
 const Video = () => {
   const frame = useCurrentFrame();
@@ -57,26 +57,25 @@ const Video = () => {
         height={height}
         camera={{ position: [0, 0.5, 8], fov: 45 }}
       >
-        <ambientLight intensity={1.5} />
-        <directionalLight position={[3, 5, 4]} intensity={2} />
+        <Reflections />
+        <ambientLight intensity={0.5} />
+        {/* Warm key light and orange rim light from behind */}
+        <directionalLight position={[3, 5, 4]} intensity={2} color="#fff1dd" />
+        <directionalLight position={[-4, 2, -3]} intensity={3} color="#ff9d4d" />
 
         <mesh position={[0, -2.1, 0]}>
           <boxGeometry args={[30, 0.2, 6]} />
           <meshStandardMaterial color="#7bbf6a" />
         </mesh>
 
-        <group position={[x, 0, 0]} rotation={[0, turn, 0]}>
-          <mesh position={[0, 1.25, 0]}>
-            <sphereGeometry args={[0.45, 32, 32]} />
-            <meshStandardMaterial color="#222" />
-          </mesh>
-
-          <Limb y={0.9} length={1.5} />
-          <Limb y={0.6} x={swing} z={-0.4} length={1.2} />
-          <Limb y={0.6} x={-swing} z={wave} length={1.2} />
-          <Limb y={-0.6} x={-swing} z={-0.2} length={1.45} />
-          <Limb y={-0.6} x={swing} z={0.2} length={1.45} />
-        </group>
+        <Character
+          frame={frame}
+          x={x}
+          turn={turn}
+          swing={swing}
+          wave={wave}
+          waving={scene.action === "wave"}
+        />
       </ThreeCanvas>
 
       <AbsoluteFill
