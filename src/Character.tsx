@@ -244,14 +244,6 @@ export const Character = ({
             <path d="M-0.55,-0.92 Q0,-1.14 0.5,-1.06" fill="none" stroke="#fff" strokeOpacity={0.35} strokeWidth={0.09} strokeLinecap="round" />
           </g>
 
-          {/* Sweat drop when rushing or upset */}
-          {(walk > 0.5 || sad > 0.5) && (
-            <path
-              transform={`translate(${-face * 0.86 * R} ${-0.02 * R + ((frame * 2) % 24)})`}
-              d="M0,-20 C8,-6 13,2 13,9 A13,13 0 1 1 -13,9 C-13,2 -8,-6 0,-20 Z"
-              fill="#7ccdf5" stroke={INK} strokeWidth={5}
-            />
-          )}
         </g>
 
         {arms.filter((m) => !isBack(m)).map(arm)}
