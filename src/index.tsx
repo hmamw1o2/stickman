@@ -10,6 +10,52 @@ import {
 import { Background, Character, STRIDE } from "./Character";
 import { FPS, scenes } from "./story";
 
+const INK = "#141414";
+
+// 0 → 1 smoothly between two frames
+const move = (frame: number, from: number, to: number) => {
+  const k = Math.min(1, Math.max(0, (frame - from) / (to - from)));
+  return k * k * (3 - 2 * k);
+};
+
+const Bus = ({ frame, leaveAt }: { frame: number; leaveAt: number }) => {
+  // Waits at the stop, then speeds off to the right
+  const k = Math.min(1, Math.max(0, (frame - leaveAt) / 45));
+  const x = 1250 + 800 * k * k;
+  const spin = (x - 1250) * 1.3;
+  const shake = k < 1 ? Math.sin(frame * 1.7) * 2 : 0;
+
+  return (
+    <g transform={`translate(${x} 0)`}>
+      {/* Exhaust puffs */}
+      {k > 0 && k < 1 && [0, 1, 2].map((i) => {
+        const a = ((frame + i * 5) % 15) / 15;
+        return (
+          <circle key={i} cx={-20 - a * 130} cy={940 - a * 45} r={14 + a * 28}
+            fill="#eef0f3" stroke={INK} strokeWidth={5} opacity={1 - a} />
+        );
+      })}
+      <g transform={`translate(0 ${shake})`}>
+        <rect x={0} y={660} width={600} height={285} rx={46} fill="#f6b51e" stroke={INK} strokeWidth={10} />
+        {[34, 164, 294].map((w) => (
+          <rect key={w} x={w} y={695} width={108} height={105} rx={14} fill="#bfe8ff" stroke={INK} strokeWidth={8} />
+        ))}
+        <rect x={430} y={695} width={135} height={225} rx={14} fill="#bfe8ff" stroke={INK} strokeWidth={8} />
+        <path d="M497,700 V915" stroke={INK} strokeWidth={6} />
+        <rect x={5} y={825} width={420} height={30} fill="#d9552c" stroke={INK} strokeWidth={6} />
+        <circle cx={588} cy={885} r={15} fill="#fff3a8" stroke={INK} strokeWidth={6} />
+      </g>
+      {[125, 440].map((w) => (
+        <g key={w} transform={`translate(${w} 945) rotate(${spin})`}>
+          <circle r={55} fill={INK} />
+          <circle r={23} fill="#cfd3da" />
+          <path d="M-23,0 H23 M0,-23 V23" stroke={INK} strokeWidth={6} />
+        </g>
+      ))}
+    </g>
+  );
+};
+
 const Video = () => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
@@ -54,9 +100,20 @@ const Video = () => {
     ? 0.35 + 0.5 * Math.abs(Math.sin(local * 0.35))
     : 0;
 
+  // Camera: close up while Sam calls, and again once the bus has gone
+  const second = scenes[0].seconds * FPS;
+  const third = second + scenes[1].seconds * FPS;
+  const callZoom = move(frame, second + 8, second + 24) - move(frame, second + 38, second + 52);
+  const sadZoom = move(frame, third + 30, third + 66);
+  const zoom = 1 + 0.55 * callZoom + 0.45 * sadZoom;
+  const samX = 960 + x * 163;
+  const focusX = Math.min(1920 - 960 / zoom, Math.max(960 / zoom, samX));
+  const focusY = 540 - 60 * Math.min(1, (zoom - 1) * 3);
+
   return (
     <AbsoluteFill style={{ backgroundColor: "#bfe3ff" }}>
       <svg width={width} height={height} viewBox="0 0 1920 1080">
+        <g transform={`translate(960 540) scale(${zoom}) translate(${-focusX} ${-focusY})`}>
         <Background frame={frame} />
         <Character
           frame={frame}
@@ -68,6 +125,8 @@ const Video = () => {
           mood={mood}
           mouth={mouth}
         />
+        <Bus frame={frame} leaveAt={second + 46} />
+        </g>
       </svg>
 
       <AbsoluteFill
@@ -81,7 +140,7 @@ const Video = () => {
           fontSize: 64,
           fontFamily: "sans-serif",
           color: "white",
-          background: "#000a",
+          background: "#141414",
           padding: "12px 32px",
           borderRadius: 16
         }}>
