@@ -2,6 +2,7 @@
 import React from "react";
 import {
   AbsoluteFill,
+  Audio,
   Composition,
   registerRoot,
   useCurrentFrame,
@@ -9,6 +10,7 @@ import {
 } from "remotion";
 import { Background, Character, STRIDE } from "./Character";
 import { FPS, scenes } from "./story";
+import { makeSoundtrack } from "./sound";
 
 const INK = "#141414";
 
@@ -21,12 +23,12 @@ const move = (frame: number, from: number, to: number) => {
 const Bus = ({ frame, leaveAt }: { frame: number; leaveAt: number }) => {
   // Waits at the stop, then speeds off to the right
   const k = Math.min(1, Math.max(0, (frame - leaveAt) / 45));
-  const x = 1250 + 800 * k * k;
-  const spin = (x - 1250) * 1.3;
+  const x = 1180 + 800 * k * k;
+  const spin = (x - 1180) * 0.62;
   const shake = k < 1 ? Math.sin(frame * 1.7) * 2 : 0;
 
   return (
-    <g transform={`translate(${x} 0)`}>
+    <g transform={`translate(${x} 1000) scale(2.1) translate(0 -1000)`}>
       {/* Exhaust puffs */}
       {k > 0 && k < 1 && [0, 1, 2].map((i) => {
         const a = ((frame + i * 5) % 15) / 15;
@@ -55,6 +57,10 @@ const Bus = ({ frame, leaveAt }: { frame: number; leaveAt: number }) => {
     </g>
   );
 };
+
+// The bus leaves shortly after Sam starts calling
+const BUS_LEAVES = scenes[0].seconds * FPS + 46;
+let soundtrack = "";
 
 const Video = () => {
   const frame = useCurrentFrame();
@@ -101,6 +107,7 @@ const Video = () => {
     : 0;
 
   // Camera: close up while Sam calls, and again once the bus has gone
+  soundtrack = soundtrack || makeSoundtrack(BUS_LEAVES);
   const second = scenes[0].seconds * FPS;
   const third = second + scenes[1].seconds * FPS;
   const callZoom = move(frame, second + 8, second + 24) - move(frame, second + 38, second + 52);
@@ -112,6 +119,7 @@ const Video = () => {
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#bfe3ff" }}>
+      <Audio src={soundtrack} />
       <svg width={width} height={height} viewBox="0 0 1920 1080">
         <g transform={`translate(960 540) scale(${zoom}) translate(${-focusX} ${-focusY})`}>
         <Background frame={frame} />
@@ -125,7 +133,7 @@ const Video = () => {
           mood={mood}
           mouth={mouth}
         />
-        <Bus frame={frame} leaveAt={second + 46} />
+        <Bus frame={frame} leaveAt={BUS_LEAVES} />
         </g>
       </svg>
 
