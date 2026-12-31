@@ -1,0 +1,16 @@
+{
+  "name": "stickman",
+  "private": true,
+  "scripts": {
+    "dev": "remotion studio src/index.tsx"
+  },
+  "dependencies": {
+    "remotion": "4.0.547",
+    "@remotion/cli": "4.0.547",
+    "@remotion/three": "4.0.547",
+    "@react-three/fiber": "^9.0.0",
+    "three": "^0.180.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}
