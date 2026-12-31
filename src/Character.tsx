@@ -1,24 +1,7 @@
-import React, { useMemo } from "react";
-import * as THREE from "three";
-
-// Change these two to recolour the character
-const HEAD_COLOR = "#eef0f4";
-const BODY_COLOR = "#0c0c0f";
-
-const DOWN = new THREE.Vector3(0, -1, 0);
-const HEAD_R = 0.5;
-
-const Gloss = ({ color = BODY_COLOR }: { color?: string }) => (
-  <meshPhysicalMaterial
-    color={color}
-    roughness={0.25}
-    clearcoat={1}
-    clearcoatRoughness={0.12}
-  />
-);
+import React from "react";
 
 // ---- POSE START ----
-type V = [number, number, number];
+export type V = [number, number, number];
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const mixV = (a: V, b: V, t: number): V =>
@@ -112,246 +95,28 @@ export const getPose = (frame: number, phase: number, walk: number, wave: number
 };
 // ---- POSE END ----
 
-const Ball = ({ at, r, scale }: { at: V; r: number; scale?: V }) => (
-  <mesh position={at} scale={scale}>
-    <sphereGeometry args={[r, 32, 24]} />
-    <Gloss />
-  </mesh>
+// ---- 2D cartoon drawing ----
+export const UNIT = 163; // screen pixels per world unit
+const INK = "#141414";
+const R = 0.62 * UNIT; // head radius
+
+export type Look = { hair: string; shirt: string; tie: string; bag: string };
+
+// Change these colours, or pass another "look" to make a new character
+export const SAM: Look = { hair: "#8a4b22", shirt: "#2f9e77", tie: "#f6c22d", bag: "#d9552c" };
+
+type P = { x: number; y: number };
+const pt = (p: P) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+const half = (a: P, b: P): P => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+// Control point that makes the curve pass through the knee or elbow
+const control = (a: P, j: P, b: P): P => ({ x: 2 * j.x - (a.x + b.x) / 2, y: 2 * j.y - (a.y + b.y) / 2 });
+
+const Line = ({ d, width, color = INK }: { d: string; width: number; color?: string }) => (
+  <path d={d} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />
 );
-
-// A smooth, bendable tube from start to end, pulled toward bend
-const Flex = ({
-  start = [0, 0, 0], bend, end, radius
-}: {
-  start?: V; bend: V; end: V; radius: number
-}) => {
-  const curve = useMemo(
-    () => new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(...start),
-      new THREE.Vector3(...bend),
-      new THREE.Vector3(...end)
-    ),
-    [...start, ...bend, ...end]
-  );
-
-  return (
-    <>
-      <mesh>
-        <tubeGeometry args={[curve, 32, radius, 16]} />
-        <Gloss />
-      </mesh>
-      <Ball at={start} r={radius} />
-      <Ball at={end} r={radius} />
-    </>
-  );
-};
-
-// Rounded glove-like hand, fingers pointing along local -Y
-const Hand = ({ thumb }: { thumb: number }) => (
-  <group>
-    <Ball at={[0, -0.08, 0]} r={0.11} scale={[1, 1.1, 0.65]} />
-    {[-0.5, 0, 0.5, thumb * 1.35].map((angle, i) => (
-      <group key={i} position={[0, -0.08, 0]} rotation={[0, 0, angle]}>
-        <mesh position={[0, -0.13, 0]}>
-          <capsuleGeometry args={[0.032, 0.09, 8, 16]} />
-          <Gloss />
-        </mesh>
-      </group>
-    ))}
-  </group>
-);
-
-// A soft, rubber-hose limb that passes through its knee or elbow
-const Limb = ({ a, joint, b, radius }: { a: V; joint: V; b: V; radius: number }) => (
-  <Flex
-    start={a}
-    bend={[0, 1, 2].map((i) => 2 * joint[i] - (a[i] + b[i]) / 2) as V}
-    end={b}
-    radius={radius}
-  />
-);
-
-const Arm = ({ side, shoulder, elbow, hand }: { side: number; shoulder: V; elbow: V; hand: V }) => {
-  // Point the hand the same way as the forearm
-  const aim = new THREE.Quaternion().setFromUnitVectors(
-    DOWN,
-    new THREE.Vector3(...hand).sub(new THREE.Vector3(...elbow)).normalize()
-  );
-
-  return (
-    <>
-      <Limb a={shoulder} joint={elbow} b={hand} radius={0.055} />
-      <group position={hand} quaternion={aim}>
-        <Hand thumb={-side} />
-      </group>
-    </>
-  );
-};
-
-const Leg = ({ side, hip, knee, ankle, toe }: { side: number; hip: V; knee: V; ankle: V; toe: number }) => (
-  <>
-    <Limb a={hip} joint={knee} b={ankle} radius={0.065} />
-    <group position={ankle} rotation={[toe, 0, 0]}>
-      <Ball at={[side * 0.02, 0, 0.1]} r={0.13} scale={[0.95, 0.6, 1.7]} />
-    </group>
-  </>
-);
-
-const Face = ({ blink, mood, mouth }: { blink: boolean; mood: number; mouth: number }) => {
-  const smile = useMemo(() => {
-    const points = Array.from({ length: 21 }, (_, i) => {
-      const u = i / 10 - 1;
-      const yaw = u * 0.42;
-      const pitch = -0.38 + (u * u - 0.5) * mood + 0.085;
-      return new THREE.Vector3(
-        Math.sin(yaw) * Math.cos(pitch),
-        Math.sin(pitch),
-        Math.cos(yaw) * Math.cos(pitch)
-      ).multiplyScalar(HEAD_R + 0.004);
-    });
-    return new THREE.CatmullRomCurve3(points);
-  }, [mood]);
-
-  return (
-    <>
-      {[-1, 1].map((side) => (
-        <group key={side} rotation={[-0.12, side * 0.34, 0]}>
-          <mesh
-            position={[0, 0, HEAD_R - 0.01]}
-            scale={[0.72, blink ? 0.12 : 1.15, 0.3]}
-          >
-            <sphereGeometry args={[0.115, 32, 24]} />
-            <Gloss color="#050506" />
-          </mesh>
-        </group>
-      ))}
-      {/* Open mouth while calling out */}
-      {mouth > 0.05 && (
-        <group rotation={[0.38, 0, 0]}>
-          <mesh position={[0, 0, HEAD_R - 0.012]} scale={[1, mouth, 0.3]}>
-            <sphereGeometry args={[0.1, 32, 24]} />
-            <Gloss color="#050506" />
-          </mesh>
-        </group>
-      )}
-      <mesh visible={mouth <= 0.05}>
-        <tubeGeometry args={[smile, 40, 0.018, 12]} />
-        <Gloss color="#050506" />
-      </mesh>
-      {[0, 1].map((t) => (
-        <mesh key={t} position={smile.getPoint(t)} visible={mouth <= 0.05}>
-          <sphereGeometry args={[0.018, 12, 12]} />
-          <Gloss color="#050506" />
-        </mesh>
-      ))}
-    </>
-  );
-};
-
-// ---- Signature accessories ----
-const SCARF_COLOR = "#d7192d";
-
-const Cloth = ({ color = SCARF_COLOR }: { color?: string }) => (
-  <meshStandardMaterial color={color} roughness={0.7} side={THREE.DoubleSide} />
-);
-
-// One flat scarf tail: hangs when standing, streams behind when walking
-const Tail = ({ frame, walk, wave, n }: { frame: number; walk: number; wave: number; n: number }) => {
-  const SEGMENTS = 20;
-  const positions: number[] = [];
-  const indices: number[] = [];
-  const length = n === 0 ? 0.95 : 0.75;
-
-  for (let i = 0; i <= SEGMENTS; i++) {
-    const u = i / SEGMENTS;
-    const flutter = Math.sin(frame * 0.35 - u * 6 + n * 2) * u * (0.03 + walk * 0.09 + wave * 0.02);
-
-    // Hanging position (in front of the body) blended with flying position
-    const x = mix(-0.08 - u * (0.14 + n * 0.14) + flutter, -0.05 - n * 0.09, walk);
-    const y = mix(0.76 - u * length, 0.76 - u * u * 0.22 + flutter, walk);
-    const z = mix(0.13 + Math.sin(u * Math.PI) * 0.06, -0.08 - u * length, walk);
-    const half = 0.055 + u * 0.035;
-
-    // Width runs sideways when hanging and up-down when flying
-    const wx = half * (1 - walk);
-    const wy = half * walk;
-    positions.push(x - wx, y - wy, z, x + wx, y + wy, z);
-
-    if (i < SEGMENTS) {
-      const a = i * 2;
-      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-
-  return (
-    <mesh geometry={geometry}>
-      <Cloth color={n === 0 ? SCARF_COLOR : "#b01224"} />
-    </mesh>
-  );
-};
-
-const Scarf = (props: { frame: number; walk: number; wave: number }) => (
-  <>
-    <mesh position={[0, 0.77, 0]} rotation={[Math.PI / 2 + 0.12, 0, 0]}>
-      <torusGeometry args={[0.13, 0.07, 16, 40]} />
-      <Cloth />
-    </mesh>
-    <mesh position={[-0.08, 0.74, 0.13 - props.walk * 0.2]}>
-      <sphereGeometry args={[0.08, 24, 16]} />
-      <Cloth />
-    </mesh>
-    <Tail {...props} n={0} />
-    <Tail {...props} n={1} />
-  </>
-);
-
-// Magic wand held in the left hand, with a glowing tip
-const Wand = ({ hand, frame, wave }: { hand: V; frame: number; wave: number }) => {
-  const direction = new THREE.Vector3(-0.45, 0.85, 0.35).normalize();
-  const aim = new THREE.Quaternion().setFromUnitVectors(
-    new THREE.Vector3(0, 1, 0),
-    direction
-  );
-  const glow = 1 + wave * 0.5 + Math.sin(frame * 0.3) * 0.15;
-
-  return (
-    <group position={[hand[0], hand[1] - 0.08, hand[2] + 0.06]} quaternion={aim}>
-      <mesh position={[0, 0.3, 0]}>
-        <cylinderGeometry args={[0.022, 0.04, 0.9, 16]} />
-        <meshStandardMaterial color="#8a5a2b" roughness={0.45} />
-      </mesh>
-      <mesh position={[0, 0.79, 0]} scale={glow}>
-        <sphereGeometry args={[0.055, 24, 16]} />
-        <meshBasicMaterial color="#ffe27a" />
-      </mesh>
-      <mesh position={[0, 0.79, 0]} scale={glow}>
-        <sphereGeometry args={[0.11, 24, 16]} />
-        <meshBasicMaterial color="#ffc933" transparent opacity={0.3} depthWrite={false} />
-      </mesh>
-      {/* Small sparkles circling the tip */}
-      {[0, 1, 2, 3].map((i) => {
-        const a = frame * 0.12 + (i * Math.PI) / 2;
-        return (
-          <mesh
-            key={i}
-            position={[Math.cos(a) * 0.19, 0.79 + Math.sin(a * 2) * 0.09, Math.sin(a) * 0.19]}
-          >
-            <octahedronGeometry args={[0.028]} />
-            <meshBasicMaterial color="#fff3b0" />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-};
 
 export const Character = ({
-  frame, x, turn, phase, walk, wave, mood, mouth
+  frame, x, turn, phase, walk, wave, mood, mouth, look = SAM
 }: {
   frame: number;
   x: number;
@@ -361,48 +126,174 @@ export const Character = ({
   wave: number;
   mood: number;
   mouth: number;
+  look?: Look;
 }) => {
   const { hipY, legs, arms } = getPose(frame, phase, walk, wave);
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  const face = turn < -0.1 ? -1 : 1;
+  const originX = 960 + x * UNIT;
+
+  // Turns a 3D pose point into a point on screen
+  const at = (v: V, up = 0, shift = 0): P => ({
+    x: originX + (v[0] * cos + v[2] * sin + shift) * UNIT,
+    y: 540 - (v[1] + up) * UNIT
+  });
+  const depth = (v: V) => -v[0] * sin + v[2] * cos;
+
+  const up = hipY + 0.6;
+  const hip = at([0, hipY, 0]);
+  const neck = at([0, 0.82, 0], up);
+  const head = at([0, 1.42, 0], up);
+  const lean = walk * 5 * face + wave * -2;
+
+  const leg = (l: (typeof legs)[number]) => {
+    const a = at(l.hip);
+    const b = at(l.ankle);
+    const foot = 12 * sin;
+    return (
+      <g key={l.side}>
+        <Line d={`M${pt(a)} Q${pt(control(a, at(l.knee), b))} ${pt(b)}`} width={22} />
+        <ellipse
+          cx={b.x + foot + l.side * 6 * cos} cy={b.y + 3} rx={30} ry={15} fill={INK}
+          transform={`rotate(${l.toe * 40 * face} ${b.x} ${b.y})`}
+        />
+      </g>
+    );
+  };
+
+  const arm = (m: (typeof arms)[number]) => {
+    const out = m.side * 0.2 * cos;
+    const a = at(m.shoulder, up, out);
+    const b = at(m.hand, up, out);
+    const c = control(a, at(m.elbow, up, out), b);
+    const sleeve = `M${pt(a)} Q${pt(half(a, c))} ${pt(half(half(a, c), half(c, b)))}`;
+    return (
+      <g key={m.side}>
+        <Line d={`M${pt(a)} Q${pt(c)} ${pt(b)}`} width={19} />
+        <Line d={sleeve} width={46} />
+        <Line d={sleeve} width={30} color={look.shirt} />
+        <circle cx={b.x} cy={b.y} r={19} fill={INK} />
+      </g>
+    );
+  };
+
+  const isBack = (m: (typeof arms)[number]) => depth(m.hand) < -0.02 && !(m.side === 1 && wave > 0.5);
+
+  // Face
+  const sad = Math.max(0, Math.min(1, (0.17 - mood) / 0.29));
+  const worried = Math.max(sad, walk * 0.7);
   const blink = frame % 90 > 84;
-  const tilt = wave * (0.08 + Math.sin(frame * 0.2) * 0.05);
-  const nod = walk * 0.05 * Math.sin(phase * Math.PI * 4 - 0.8);
+  const fx = sin * 0.24 * R;
+  const tilt = wave * (5 + Math.sin(frame * 0.2) * 3) * -1 + walk * 2 * Math.sin(phase * Math.PI * 4);
+  const smile = (mood / 0.17) * 0.14 * R;
+
+  const w = 0.42 * UNIT;
+  const torso = `M${neck.x - w * 0.55},${neck.y} Q${neck.x},${neck.y - 14} ${neck.x + w * 0.55},${neck.y}
+    L${hip.x + w * 0.66},${hip.y + 6} Q${hip.x},${hip.y + 26} ${hip.x - w * 0.66},${hip.y + 6} Z`;
 
   return (
-    <group position={[x, 0, 0]}>
-      {/* Soft contact shadow */}
-      <mesh position={[0, -1.995, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.65, 48]} />
-        <meshBasicMaterial color="#000" transparent opacity={0.25} />
-      </mesh>
+    <g>
+      <ellipse cx={originX} cy={866} rx={105} ry={17} fill="#000" opacity={0.2} />
+      {legs.map(leg)}
+      <g transform={`rotate(${lean} ${hip.x} ${hip.y})`}>
+        {arms.filter(isBack).map(arm)}
 
-      <group rotation={[0, turn, 0]}>
-        {legs.map((leg) => <Leg key={leg.side} {...leg} />)}
+        {/* Backpack */}
+        <rect
+          x={neck.x - 40 - face * (22 + 44 * walk)} y={neck.y + 16} width={80} height={118} rx={32}
+          fill={look.bag} stroke={INK} strokeWidth={9}
+        />
 
-        {/* Upper body leans forward when walking, sideways when waving */}
-        <group position={[0, hipY, 0]} rotation={[walk * 0.09, 0, wave * 0.04]}>
-          <group position={[0, 0.6, 0]}>
-            {/* The head turns slightly back toward the camera */}
-            <group position={[0, 1.34, 0]} rotation={[nod, -turn * 0.35, tilt]}>
-              <mesh>
-                <sphereGeometry args={[HEAD_R, 64, 48]} />
-                <Gloss color={HEAD_COLOR} />
-              </mesh>
-              <Face blink={blink} mood={mood} mouth={mouth} />
-            </group>
+        {/* Shirt, collar and tie */}
+        <path d={torso} fill={look.shirt} stroke={INK} strokeWidth={9} strokeLinejoin="round" />
+        <g transform={`translate(${neck.x + fx * 0.5} ${neck.y})`}>
+          <path d="M-9,10 L9,10 L17,86 L0,108 L-17,86 Z" fill={look.tie} stroke={INK} strokeWidth={6} />
+          <path d="M0,14 L-32,-2 L-30,30 Z M0,14 L32,-2 L30,30 Z" fill="#fff" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
+        </g>
 
-            <Flex
-              start={[0, 0.86, 0]}
-              bend={[0, 0.1, -0.09]}
-              end={[0, -0.6, 0]}
-              radius={0.085}
+        {/* Head */}
+        <g transform={`translate(${head.x} ${head.y}) rotate(${tilt})`}>
+          <circle r={R} fill="#fff" stroke={INK} strokeWidth={10} />
+
+          {[-1, 1].map((s) => (
+            <g key={s} transform={`translate(${fx + s * 0.3 * R} ${0.02 * R})`}>
+              <ellipse rx={0.095 * R} ry={blink ? 3 : 0.14 * R} fill={INK} />
+              {!blink && <circle cx={3} cy={-5} r={4} fill="#fff" />}
+              <Line
+                d={`M${-0.15 * R},${-0.27 * R - s * worried * 9} Q0,${-0.36 * R - wave * 6} ${0.15 * R},${-0.27 * R + s * worried * 9}`}
+                width={9}
+              />
+            </g>
+          ))}
+
+          {mouth > 0.05 ? (
+            <g transform={`translate(${fx} ${0.45 * R})`}>
+              <ellipse rx={0.17 * R} ry={mouth * 0.24 * R} fill="#5a1216" stroke={INK} strokeWidth={7} />
+            </g>
+          ) : (
+            <Line d={`M${fx - 0.22 * R},${0.44 * R} Q${fx},${0.44 * R + smile * 2} ${fx + 0.22 * R},${0.44 * R}`} width={9} />
+          )}
+
+          {/* Swooping hair */}
+          <g transform={`scale(${face * R} ${R})`}>
+            <path
+              d="M-1.04,-0.02 C-1.2,-0.85 -0.62,-1.3 0.05,-1.2 C0.55,-1.52 1.32,-1.18 1.3,-0.72 C1.18,-0.82 1.08,-0.82 0.98,-0.76 C1.12,-0.5 1.08,-0.3 1.02,-0.18 C0.82,-0.52 0.6,-0.62 0.38,-0.58 C0.05,-0.42 -0.45,-0.48 -0.66,-0.62 C-0.82,-0.42 -0.9,-0.2 -0.86,0.04 Z"
+              fill={look.hair} stroke={INK} strokeWidth={0.085} strokeLinejoin="round"
             />
+            <path d="M-0.55,-0.92 Q0,-1.14 0.5,-1.06" fill="none" stroke="#fff" strokeOpacity={0.35} strokeWidth={0.09} strokeLinecap="round" />
+          </g>
 
-            {arms.map((arm) => <Arm key={arm.side} {...arm} />)}
-            <Scarf frame={frame} walk={walk} wave={wave} />
-            <Wand hand={arms[0].hand} frame={frame} wave={wave} />
-          </group>
-        </group>
-      </group>
-    </group>
+          {/* Sweat drop when rushing or upset */}
+          {(walk > 0.5 || sad > 0.5) && (
+            <path
+              transform={`translate(${-face * 0.86 * R} ${-0.02 * R + ((frame * 2) % 24)})`}
+              d="M0,-20 C8,-6 13,2 13,9 A13,13 0 1 1 -13,9 C-13,2 -8,-6 0,-20 Z"
+              fill="#7ccdf5" stroke={INK} strokeWidth={5}
+            />
+          )}
+        </g>
+
+        {arms.filter((m) => !isBack(m)).map(arm)}
+      </g>
+    </g>
   );
 };
+
+
+const House = ({ x, w, h, wall, roof }: { x: number; w: number; h: number; wall: string; roof: string }) => (
+  <g stroke={INK} strokeWidth={7} strokeLinejoin="round">
+    <rect x={x} y={810 - h} width={w} height={h} fill={wall} />
+    <path d={`M${x - 25},${810 - h} L${x + w / 2},${810 - h - 110} L${x + w + 25},${810 - h} Z`} fill={roof} />
+    {[0.16, 0.6].map((k) => (
+      <rect key={k} x={x + w * k} y={810 - h + 50} width={w * 0.24} height={80} rx={8} fill="#bfe8ff" />
+    ))}
+    <rect x={x + w * 0.38} y={690} width={w * 0.24} height={120} rx={10} fill="#8a4b22" />
+  </g>
+);
+
+export const Background = ({ frame }: { frame: number }) => (
+  <g>
+    <rect width={1920} height={1080} fill="#aee0ff" />
+    <circle cx={1700} cy={150} r={70} fill="#ffd84d" stroke={INK} strokeWidth={7} />
+    {[220, 850, 1330].map((x, i) => (
+      <path
+        key={x}
+        transform={`translate(${x + frame * 0.25} ${i === 1 ? 110 : 190})`}
+        d="M0,60 C-50,60 -50,0 5,5 C10,-55 110,-55 125,-5 C180,-20 205,60 140,60 Z"
+        fill="#fff" stroke={INK} strokeWidth={6}
+      />
+    ))}
+    <House x={90} w={300} h={270} wall="#ffd27f" roof="#d9552c" />
+    <House x={470} w={260} h={330} wall="#f7a8a0" roof="#7a4fa3" />
+    <House x={1130} w={320} h={250} wall="#b9e4a4" roof="#2f7fb5" />
+    <House x={1540} w={270} h={310} wall="#ffe39a" roof="#c9444b" />
+    <rect x={-10} y={810} width={1940} height={90} fill="#cfd3da" stroke={INK} strokeWidth={7} />
+    <rect x={-10} y={900} width={1940} height={190} fill="#676d78" stroke={INK} strokeWidth={7} />
+    <path d="M0,975 H1920" stroke="#fff" strokeWidth={14} strokeDasharray="90 70" />
+    {/* Bus stop sign */}
+    <rect x={1470} y={500} width={18} height={355} fill="#8b93a1" stroke={INK} strokeWidth={6} />
+    <rect x={1420} y={430} width={118} height={100} rx={18} fill="#2f7fb5" stroke={INK} strokeWidth={7} />
+    <text x={1479} y={496} textAnchor="middle" fontSize={44} fontWeight="bold" fontFamily="sans-serif" fill="#fff">BUS</text>
+  </g>
+);

@@ -1,5 +1,5 @@
 
-import React, { useMemo } from "react";
+import React from "react";
 import {
   AbsoluteFill,
   Composition,
@@ -7,25 +7,8 @@ import {
   useCurrentFrame,
   useVideoConfig
 } from "remotion";
-import { ThreeCanvas } from "@remotion/three";
-import { useThree } from "@react-three/fiber";
-import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { Character, STRIDE } from "./Character";
+import { Background, Character, STRIDE } from "./Character";
 import { FPS, scenes } from "./story";
-
-// Soft studio reflections for the glossy surfaces
-const Reflections = () => {
-  const gl = useThree((state) => state.gl);
-  const texture = useMemo(() => {
-    const pmrem = new THREE.PMREMGenerator(gl);
-    const result = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
-    return result;
-  }, [gl]);
-
-  return <primitive attach="environment" object={texture} />;
-};
 
 const Video = () => {
   const frame = useCurrentFrame();
@@ -73,22 +56,8 @@ const Video = () => {
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#bfe3ff" }}>
-      <ThreeCanvas
-        width={width}
-        height={height}
-        camera={{ position: [0, 0.5, 8], fov: 45 }}
-      >
-        <Reflections />
-        <ambientLight intensity={0.5} />
-        {/* Warm key light and orange rim light from behind */}
-        <directionalLight position={[3, 5, 4]} intensity={2} color="#fff1dd" />
-        <directionalLight position={[-4, 2, -3]} intensity={3} color="#ff9d4d" />
-
-        <mesh position={[0, -2.1, 0]}>
-          <boxGeometry args={[30, 0.2, 6]} />
-          <meshStandardMaterial color="#7bbf6a" />
-        </mesh>
-
+      <svg width={width} height={height} viewBox="0 0 1920 1080">
+        <Background frame={frame} />
         <Character
           frame={frame}
           x={x}
@@ -99,7 +68,7 @@ const Video = () => {
           mood={mood}
           mouth={mouth}
         />
-      </ThreeCanvas>
+      </svg>
 
       <AbsoluteFill
         style={{
